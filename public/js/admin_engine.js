@@ -202,6 +202,22 @@
       system: true
     },
     {
+      key: 'alerte_communes_suivi',
+      canonicalName: 'alerte_communes_suivi',
+      label: 'Suivi 3DTech (changement de commune)',
+      description: 'Oui : les alertes de changement de commune de ce véhicule vont aussi au login 3DTechAfrica (push) avec fenêtre clignotante sur le web Igeo. Véhicule : son groupe à OUI suffit',
+      type: 'boolean',
+      targets: ['unit', 'group'],
+      required: false,
+      visibleInMatrix: true,
+      icon: 'visibility',
+      color: '#dc2626',
+      storage: 'aflds',
+      category: 'permission',
+      adminOnly: true,
+      system: true
+    },
+    {
       key: 'client_spa',
       canonicalName: 'client_spa',
       label: 'Client (SPA)',
