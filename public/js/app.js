@@ -15,6 +15,7 @@
   const api = window.IgeoApi;
   const engine = window.AdminEngine;
   const MULTI_CLIENT_KEY = 'groupe_multi_client';
+  const ALERTE_COMMUNES_KEY = 'alerte_communes';
 
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -1338,8 +1339,55 @@
     `;
   }
 
+  // « Alerte changement de commune » : vide = oui. Véhicule : un groupe à NON l'exclut ; utilisateur : son
+  // compte à NON l'exclut. Même règle que scripts/igeo_alertes_communes.js (SPA), qui pose les alertes.
+  function alerteCommunesState(ent) {
+    const fieldDef = state.schema.find(f => f.key === ALERTE_COMMUNES_KEY);
+    const valeur = (e) => (fieldDef && e ? engine.parseBoolValue(engine.getFieldRawValue(e, fieldDef)) : null);
+    const own = valeur(ent);
+    if (own !== null) {
+      return { own, effective: own, autoText: '', reason: own ? 'Forcé à OUI' : 'Forcé à NON : aucune alerte' };
+    }
+    if (ent.entityType === 'unit' && Array.isArray(ent.groupIds) && state.groupsById) {
+      const g = ent.groupIds.map(id => state.groupsById.get(Number(id))).find(x => x && valeur(x) === false);
+      if (g) return { own, effective: false, autoText: `Auto : non (groupe ${g.name})`, reason: `Groupe « ${g.name} » à NON` };
+    }
+    if (ent.entityType === 'user' && ent.accountId) {
+      const compte = state.resources.find(r => r.id === ent.accountId);
+      if (compte && valeur(compte) === false) {
+        return { own, effective: false, autoText: `Auto : non (compte ${compte.name})`, reason: `Compte « ${compte.name} » à NON` };
+      }
+    }
+    return { own, effective: true, autoText: 'Auto : oui', reason: 'Par défaut : reçoit / déclenche l’alerte' };
+  }
+
+  function renderAlerteCommunesCellHtml(ent, fieldDef) {
+    const st = alerteCommunesState(ent);
+    const badgeHtml = st.own === true
+      ? '<span class="adm-perm-tag explicit-on">OUI (forcé)</span>'
+      : st.own === false
+        ? '<span class="adm-perm-tag explicit-off">NON (forcé)</span>'
+        : `<span class="adm-perm-tag ${st.effective ? 'inherited' : 'unset'}">${esc(st.autoText)}</span>`;
+    const resetHtml = st.own !== null ? `
+      <button type="button" class="adm-reset-inherit" data-reset-field="${ent.entityType}:${ent.id}:${fieldDef.key}" title="Effacer et revenir au réglage automatique">
+        <span class="ms" style="font-size:14px;">restart_alt</span>
+      </button>` : '';
+    return `
+      <div class="adm-perm-cell" title="${esc(st.reason)}">
+        <button type="button"
+          class="adm-switch ${st.effective ? 'on' : ''}"
+          style="--sw-color:${esc(fieldDef.color || '#0d9488')};"
+          data-toggle-perm="${ent.entityType}:${ent.id}:${fieldDef.key}"
+          title="Cliquer pour basculer ${esc(fieldDef.label)}">
+        </button>
+        ${badgeHtml}${resetHtml}
+      </div>
+    `;
+  }
+
   function renderMatrixCellControlHtml(ent, fieldDef) {
     if (fieldDef.key === MULTI_CLIENT_KEY && ent.entityType === 'group') return renderMultiClientCellHtml(ent, fieldDef);
+    if (fieldDef.key === ALERTE_COMMUNES_KEY) return renderAlerteCommunesCellHtml(ent, fieldDef);
     if (fieldDef.readOnly) {
       const roVal = engine.getFieldRawValue(ent, fieldDef);
       return `<span style="font-size:12px;color:${roVal ? 'var(--text-main)' : 'var(--text-muted)'};" title="${esc(fieldDef.description || '')}">${esc(roVal || '—')}</span>`;
@@ -1511,7 +1559,9 @@
         if (!ent || !fieldDef) return;
         const effective = fieldDef.key === MULTI_CLIENT_KEY && ent.entityType === 'group'
           ? multiClientState(ent).effective
-          : engine.evaluatePermission(ent, fieldDef, state.groupsById).effective;
+          : fieldDef.key === ALERTE_COMMUNES_KEY
+            ? alerteCommunesState(ent).effective
+            : engine.evaluatePermission(ent, fieldDef, state.groupsById).effective;
         const nextVal = effective ? 'non' : 'oui';
         btn.disabled = true;
         try {
@@ -1533,8 +1583,8 @@
         if (!ent || !fieldDef) return;
         try {
           await engine.updateFieldOnEntities([ent], fieldDef, '');
-          toast(fieldDef.key === MULTI_CLIENT_KEY
-            ? `${ent.name} · ${fieldDef.label} remis en détection automatique`
+          toast(fieldDef.key === MULTI_CLIENT_KEY || fieldDef.key === ALERTE_COMMUNES_KEY
+            ? `${ent.name} · ${fieldDef.label} remis en automatique`
             : `${ent.name} · ${fieldDef.label} réinitialisé à l'héritage du groupe`);
           renderWorkspace();
         } catch (e) {
@@ -1792,8 +1842,8 @@
                   Permissions & Accès aux modules
                 </div>
                 ${permFields.map(f => {
-                  if (f.key === MULTI_CLIENT_KEY && ent.entityType === 'group') {
-                    const mc = multiClientState(ent);
+                  if ((f.key === MULTI_CLIENT_KEY && ent.entityType === 'group') || f.key === ALERTE_COMMUNES_KEY) {
+                    const mc = f.key === ALERTE_COMMUNES_KEY ? alerteCommunesState(ent) : multiClientState(ent);
                     return `
                     <div class="adm-perm-card">
                       <div class="adm-perm-card-info">

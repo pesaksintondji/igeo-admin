@@ -185,6 +185,23 @@
       system: true
     },
     {
+      key: 'alerte_communes',
+      canonicalName: 'alerte_communes',
+      label: 'Alerte changement de commune',
+      description: 'Notification push Igeo à l’entrée dans une commune du Bénin. Vide = oui ; véhicule : un groupe à NON l’exclut ; utilisateur : un compte à NON l’exclut',
+      type: 'boolean',
+      targets: ['unit', 'group', 'user', 'resource'],
+      required: false,
+      visibleInMatrix: true,
+      icon: 'location_city',
+      color: '#0d9488',
+      storage: 'aflds',
+      category: 'permission',
+      defaultOn: true,
+      adminOnly: true,
+      system: true
+    },
+    {
       key: 'client_spa',
       canonicalName: 'client_spa',
       label: 'Client (SPA)',
@@ -1524,8 +1541,10 @@
 
     // Si c'est une permission booléenne (ecodrive, carburant, coupure_moteur, rapport_journalier),
     // on écrit simultanément dans aflds ET flds pour que rapports.igeopilot.com le voie immédiatement !
-    const isMirroredPerm = MIRRORED_PERMISSION_KEYS.has(canonicalToken(fieldKey))
-      || (typeof fieldDefOrKey === 'object' && fieldDefOrKey.type === 'boolean');
+    // Sauf champ réservé à l'administration (adminOnly) : pas de copie dans les champs visibles des clients.
+    const adminOnly = typeof fieldDefOrKey === 'object' && fieldDefOrKey.adminOnly === true;
+    const isMirroredPerm = !adminOnly && (MIRRORED_PERMISSION_KEYS.has(canonicalToken(fieldKey))
+      || (typeof fieldDefOrKey === 'object' && fieldDefOrKey.type === 'boolean'));
 
     if (isMirroredPerm) {
       return [
