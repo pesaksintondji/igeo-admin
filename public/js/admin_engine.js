@@ -5,10 +5,10 @@
  * - Entités gérées :
  *     1. Véhicules (avl_unit) + leurs commandes configurées (0x400000 = cmds)
  *     2. Groupes de véhicules (avl_unit_group)
- *     3. Utilisateurs (user) avec Type d'utilisateur : Technicien, Support, Client
+ *     3. Utilisateurs (user) avec Type d'utilisateur : Technicien, Support, Client, Tenant
  *     4. Comptes & Ressources CMS (avl_resource)
  * - Gestion matricielle des Commandes (Voir / Modifier / Lancer) selon le
- *   Type d'utilisateur (Technicien, Support, Client) avec héritage du rôle et
+ *   Type d'utilisateur (Technicien, Support, Client, Tenant) avec héritage du rôle et
  *   surcharge possible par utilisateur individuel.
  * - Auto-découverte O(N) de tous les champs existants sur Véhicules, Groupes,
  *   Utilisateurs et Comptes/Ressources CMS + anti-doublon canonique O(1) + Undo.
@@ -32,7 +32,8 @@
   const LOCAL_CMD_POLICY_KEY = 'igeo_admin_cmd_policies_cache_v1';
   const LOCAL_HW_TYPES_KEY = 'igeo_admin_hw_types_cache_v1';
 
-  const USER_ROLES = ['Technicien', 'Support', 'Client'];
+  // Tenant : compte 3DTech au nom du client, gardé pour la configuration (app technicien, 2026-11-14)
+  const USER_ROLES = ['Technicien', 'Support', 'Client', 'Tenant'];
 
   // Permissions critiques dupliquées dans aflds ET flds pour compatibilité immédiate avec rapports.igeopilot.com (tokens 0x300 et sous-comptes clients)
   const MIRRORED_PERMISSION_KEYS = new Set([
@@ -112,7 +113,8 @@
     const policies = {
       Technicien: {},
       Support: {},
-      Client: {}
+      Client: {},
+      Tenant: {}
     };
     for (const cmd of commands) {
       const isTechOnly = cmd.category === 'Technique' || /config|apn|ota|param|fw|firmware/i.test(cmd.name);
@@ -120,6 +122,9 @@
 
       // Technicien : peut voir, modifier et lancer toutes les commandes
       policies.Technicien[cmd.key] = { view: true, edit: true, exec: true };
+
+      // Tenant : compte de configuration 3DTech du client, toutes les commandes
+      policies.Tenant[cmd.key] = { view: true, edit: true, exec: true };
 
       // Support : peut voir et lancer les commandes opérationnelles/diagnostic/maintenance, sans modifier la config
       policies.Support[cmd.key] = {
@@ -359,7 +364,7 @@
       key: 'role_utilisateur',
       canonicalName: 'role_utilisateur',
       label: 'Type d’utilisateur',
-      description: 'Profil déterminant les droits sur les commandes (Technicien, Support, Client)',
+      description: 'Profil déterminant les droits sur les commandes (Technicien, Support, Client, Tenant)',
       type: 'select',
       options: USER_ROLES,
       targets: ['user'],
@@ -844,7 +849,7 @@
   }
 
   /**
-   * Charge ou initialise la matrice des droits de commandes par Rôle (Technicien, Support, Client)
+   * Charge ou initialise la matrice des droits de commandes par Rôle (Technicien, Support, Client, Tenant)
    */
   function loadCommandPolicies(primaryResource, commands) {
     const base = defaultRoleCommandPolicies(commands);
@@ -898,7 +903,7 @@
 
   /**
    * Évalue les droits (view, edit, exec) d'un utilisateur sur une commande donnée :
-   * - Hérite par défaut du rôle de l'utilisateur (Technicien, Support, Client)
+   * - Hérite par défaut du rôle de l'utilisateur (Technicien, Support, Client, Tenant)
    * - Peut être surchargé individuellement sur la fiche de l'utilisateur (_igeo_user_cmd_acl)
    */
   function getUserCommandOverrides(userEntity) {
@@ -1431,7 +1436,7 @@
       };
     });
 
-    // Découverte des commandes des véhicules et chargement des politiques par Rôle (Technicien, Support, Client)
+    // Découverte des commandes des véhicules et chargement des politiques par Rôle (Technicien, Support, Client, Tenant)
     const commands = discoverFleetCommands(rawUnits);
     const commandPolicies = loadCommandPolicies(primaryResource, commands);
 

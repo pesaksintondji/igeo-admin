@@ -530,7 +530,7 @@
     // Type d'utilisateur choisi dans admin.igeopilot (Utilisateurs & Rôles) : Technicien et Support sont
     // des comptes internes, même dans le compte d'un client (identifiants support3d…, compte principal).
     const typeDe = (u) => {
-      if (INTERNE.test(u.nom) || u.role === 'Technicien' || u.role === 'Support') return 'Interne';
+      if (INTERNE.test(u.nom) || u.role === 'Technicien' || u.role === 'Support' || u.role === 'Tenant') return 'Interne';
       const compte = comptes.get(u.compteId);
       if (u.id && compte && compte.createurId === u.id && compteRevendeur(compte.id) && compte.id !== racineId) return 'Revendeur';
       return 'Client';

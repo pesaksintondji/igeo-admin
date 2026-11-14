@@ -5,7 +5,7 @@
  * - 7 vues :
  *     1. Véhicules (Matrice + Héritage Groupe + Swap IMEI + Champs Client/Date/Technicien)
  *     2. Groupes (Héritage des permissions en 1 clic)
- *     3. Utilisateurs & Rôles (Gestion du Type d'utilisateur : Technicien, Support, Client)
+ *     3. Utilisateurs & Rôles (Gestion du Type d'utilisateur : Technicien, Support, Client, Tenant)
  *     4. Commandes par Rôle (Matrice Voir / Modifier / Lancer par rôle et par utilisateur)
  *     5. Comptes & Ressources CMS (Gestion des champs aflds/flds des comptes et ressources)
  *     6. Studio & Comportement des Champs (Création, modification de comportement, anti-doublon)
@@ -191,7 +191,7 @@
         <div class="adm-login-card">
           <img src="img/igeo_logo.png" alt="Igeo">
           <h1>Igeo Studio · Administration</h1>
-          <p>Gérez les permissions (Éco-conduite, Carburant), les rôles utilisateurs (Technicien, Support, Client), les droits sur les commandes (Voir / Modifier / Lancer) et les comptes CMS.</p>
+          <p>Gérez les permissions (Éco-conduite, Carburant), les rôles utilisateurs (Technicien, Support, Client, Tenant), les droits sur les commandes (Voir / Modifier / Lancer) et les comptes CMS.</p>
           ${state.loginError ? `<div class="adm-req-badge missing" style="margin-bottom:14px;padding:8px 12px;display:flex;justify-content:center;">${esc(state.loginError)}</div>` : ''}
           <div class="adm-login-actions">
             <a class="adm-btn primary" href="${esc(api.buildLoginUrl(redirectUri))}" style="height:40px;font-size:13.5px;">
@@ -525,7 +525,7 @@
     const slot = $('#adm-tab-content');
     if (!slot) return;
 
-    const roles = engine.USER_ROLES; // ['Technicien', 'Support', 'Client']
+    const roles = engine.USER_ROLES; // ['Technicien', 'Support', 'Client', 'Tenant']
     const q = state.search.trim().toLowerCase();
     const visibleUsers = state.users.filter(u => {
       if (state.roleFilter && engine.getUserRole(u) !== state.roleFilter) return false;
@@ -537,7 +537,7 @@
 
     slot.innerHTML = `
       <div style="display:flex;flex-direction:column;gap:18px;">
-        <!-- Bloc 1 : Politique des Commandes par Type d'utilisateur (Technicien, Support, Client) -->
+        <!-- Bloc 1 : Politique des Commandes par Type d'utilisateur (Technicien, Support, Client, Tenant) -->
         <div class="adm-studio-card">
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
             <div>
