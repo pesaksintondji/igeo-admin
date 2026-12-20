@@ -338,6 +338,8 @@
       } else if (state.quickFilter === 'carburant') {
         const f = state.schema.find(s => s.key === 'carburant');
         if (f && !engine.evaluatePermission(ent, f, state.groupsById).effective) return false;
+      } else if (state.quickFilter === 'sans_client') {
+        if (ent.entityType !== 'unit' || !clientField || engine.getFieldRawValue(ent, clientField)) return false;
       } else if (state.quickFilter === 'fuel_sensor_floor') {
         const f = state.schema.find(s => s.key === 'fuel_sensor_floor');
         if (!f || !engine.getFieldRawValue(ent, f)) return false;
@@ -899,6 +901,106 @@
     }
   }
 
+  // ── Client manquant : proposition depuis le champ IGEO+ « Client » ou le groupe « [CLIENT] » ──
+  function clientPropose(unit) {
+    const flds = (unit.raw && unit.raw.flds) || {};
+    for (const k in flds) {
+      const f = flds[k];
+      if (f && /^\s*client\s*$/i.test(f.n || '') && String(f.v || '').trim()) {
+        return { valeur: String(f.v).trim(), source: 'Champ IGEO+ « Client »' };
+      }
+    }
+    const groupes = (unit.groupNames || []).filter(n => /^\s*\[.+\]\s*$/.test(n));
+    if (groupes.length === 1) {
+      return { valeur: groupes[0].trim().replace(/^\[|\]$/g, '').trim(), source: `Groupe ${groupes[0].trim()}` };
+    }
+    return null;
+  }
+
+  function unitesSansClient() {
+    const clientField = state.schema.find(f => f.key === 'client');
+    if (!clientField) return [];
+    return state.units.filter(u => !engine.getFieldRawValue(u, clientField));
+  }
+
+  function ouvrirRemplirClients() {
+    const clientField = state.schema.find(f => f.key === 'client');
+    const sans = unitesSansClient();
+    const props = sans.map(u => ({ u, p: clientPropose(u) })).filter(x => x.p);
+    const reste = sans.length - props.length;
+    const ancien = $('#adm-remplir-clients');
+    if (ancien) ancien.parentNode.removeChild(ancien);
+    const modal = document.createElement('div');
+    modal.id = 'adm-remplir-clients';
+    modal.className = 'adm-lightbox-backdrop';
+    modal.innerHTML = `
+      <div class="adm-lightbox-box" style="max-width:760px;width:94vw;max-height:86vh;display:flex;flex-direction:column;" onclick="event.stopPropagation()">
+        <div class="adm-drawer-head">
+          <div>
+            <h2>Remplir les clients manquants</h2>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">
+              ${sans.length} véhicule(s) sans client · ${props.length} proposition(s) · ${reste} à renseigner à la main
+            </div>
+          </div>
+          <button type="button" class="adm-btn ghost sm" data-fermer><span class="ms">close</span></button>
+        </div>
+        <div style="overflow:auto;flex:1;padding:0 16px;">
+          ${props.length ? `
+          <table class="adm-matrix" style="width:100%;">
+            <thead><tr><th style="width:32px;"><input type="checkbox" id="rc-all" checked></th><th>Véhicule</th><th>Client proposé</th><th>Source</th></tr></thead>
+            <tbody>
+              ${props.map((x, i) => `<tr>
+                <td><input type="checkbox" class="rc-chk" data-i="${i}" checked></td>
+                <td>${esc(x.u.name)}</td>
+                <td><input type="text" class="adm-input rc-val" data-i="${i}" value="${esc(x.p.valeur)}" list="adm-dl-client" style="width:100%;"></td>
+                <td style="color:var(--text-muted);font-size:12px;">${esc(x.p.source)}</td>
+              </tr>`).join('')}
+            </tbody>
+          </table>` : `<p style="padding:16px 0;color:var(--text-muted);">Aucune proposition : aucun de ces véhicules n'a de champ IGEO+ « Client » ni de groupe « [CLIENT] » unique.</p>`}
+          ${reste ? `<p style="font-size:12px;color:var(--text-muted);margin:12px 0;">Les ${reste} autres véhicules restent dans le filtre « Sans client » : sélectionne-les puis « Modifier en lot » → Client.</p>` : ''}
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--border);">
+          <button type="button" class="adm-btn ghost" data-fermer>Annuler</button>
+          ${props.length ? `<button type="button" class="adm-btn primary" id="rc-appliquer"><span class="ms">done_all</span> Appliquer</button>` : ''}
+        </div>
+      </div>`;
+    document.body.appendChild(modal);
+    const fermer = () => { if (modal.parentNode) modal.parentNode.removeChild(modal); };
+    modal.addEventListener('click', fermer);
+    modal.querySelectorAll('[data-fermer]').forEach(b => b.addEventListener('click', fermer));
+    const all = modal.querySelector('#rc-all');
+    if (all) all.addEventListener('change', () => modal.querySelectorAll('.rc-chk').forEach(c => { c.checked = all.checked; }));
+    const btn = modal.querySelector('#rc-appliquer');
+    if (!btn) return;
+    btn.addEventListener('click', async () => {
+      const parValeur = new Map();
+      modal.querySelectorAll('.rc-chk').forEach(c => {
+        if (!c.checked) return;
+        const i = Number(c.dataset.i);
+        const v = modal.querySelector(`.rc-val[data-i="${i}"]`).value.trim();
+        if (!v) return;
+        if (!parValeur.has(v)) parValeur.set(v, []);
+        parValeur.get(v).push(props[i].u);
+      });
+      if (!parValeur.size) { fermer(); return; }
+      btn.disabled = true;
+      let n = 0;
+      try {
+        for (const [v, ents] of parValeur) {
+          await engine.updateFieldOnEntities(ents, clientField, v);
+          n += ents.length;
+        }
+        toast(`Client renseigné sur ${n} véhicule(s)`);
+        fermer();
+        renderWorkspace();
+      } catch (e) {
+        toast(e.message, 'error');
+        btn.disabled = false;
+      }
+    });
+  }
+
+
   // ── VUE 1 : MATRICE INTERACTIVE (Véhicules, Groupes, Utilisateurs, Comptes CMS) ──
   function renderMatrixView() {
     const slot = $('#adm-tab-content');
@@ -954,6 +1056,15 @@
           </button>
           <button type="button" class="adm-filter-pill ${state.quickFilter === 'fuel_sensor_floor' ? 'active' : ''}" data-qfilter="fuel_sensor_floor" title="Véhicules avec seuil plancher / plafond capteur configuré">
             <span class="ms" style="font-size:15px;color:#f59e0b;">straighten</span> Avec Plafond L
+          </button>
+        ` : ''}
+
+        ${state.activeTab === 'unit' && clientField ? `
+          <button type="button" class="adm-filter-pill ${state.quickFilter === 'sans_client' ? 'active' : ''}" data-qfilter="sans_client" title="Véhicules sans champ admin « client »">
+            Sans client (${unitesSansClient().length})
+          </button>
+          <button type="button" class="adm-btn sm" id="adm-remplir-clients-btn" title="Proposer le client depuis le champ IGEO+ « Client » ou le groupe [CLIENT], puis appliquer">
+            <span class="ms">auto_fix_high</span> Remplir les clients
           </button>
         ` : ''}
 
@@ -1020,6 +1131,9 @@
         renderMatrixView();
       });
     });
+
+    const rcBtn = $('#adm-remplir-clients-btn');
+    if (rcBtn) rcBtn.addEventListener('click', ouvrirRemplirClients);
 
     $$('[data-qfilter]').forEach(btn => {
       btn.addEventListener('click', () => {
