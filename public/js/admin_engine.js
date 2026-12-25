@@ -223,6 +223,22 @@
       system: true
     },
     {
+      key: 'liste_mobile_auto',
+      canonicalName: 'liste_mobile_auto',
+      label: 'Liste mobile automatique',
+      description: 'Ajoute chaque heure les nouveaux véhicules à la liste de travail de l’application mobile. Vide = automatique : comptes internes (Technicien, Support, Tenant, @bourjon.com, support3d…) exclus',
+      type: 'boolean',
+      targets: ['user'],
+      required: false,
+      visibleInMatrix: true,
+      icon: 'playlist_add',
+      color: '#2563eb',
+      storage: 'aflds',
+      category: 'permission',
+      adminOnly: true,
+      system: true
+    },
+    {
       key: 'client_spa',
       canonicalName: 'client_spa',
       label: 'Client (SPA)',
